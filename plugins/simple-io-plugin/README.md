@@ -176,6 +176,42 @@ plugin.get().writeLocalAppDataFile( filename, content, function(status, message)
   });
 ```
 
+- createDirectory - create a directory and any missing parent folders. An existing directory is a success.
+- deleteDirectory - delete a directory and everything in it. A missing directory is a success.
+
+- writeTextFile - write text to a file as UTF-8 without a BOM. An existing file is replaced, and missing parent
+folders are created.
+
+All three take a full path (e.g. "c:/folder/sub"); a relative path, a path with "." or ".." segments, and a drive or
+share root fail with status false.
+
+```
+plugin.get().createDirectory("c:/folder/sub", function(status, error) {
+  console.log(status, error);
+});
+
+plugin.get().writeTextFile("c:/folder/sub/file.txt", "content", function(status, error) {
+  console.log(status, error);
+});
+
+plugin.get().deleteDirectory("c:/folder/sub", function(status, error) {
+  console.log(status, error);
+});
+```
+
+- getFileVersion - return a file's version from its version resource: the FileVersion string (e.g. "12.1.5.70783"),
+or the four parts of the binary file version when the file has no FileVersion string.
+
+```
+plugin.get().getFileVersion("c:/game/game.exe", function(status, version) {
+  if (status) {
+    console.log("version: " + version);
+  } else {
+    console.log("failed: " + version);
+  }
+});
+```
+
 - listDirectory - return a directory's content (files and folders).
 
 CREDIT: this documentation was written by: Noobay (https://github.com/Noobay).

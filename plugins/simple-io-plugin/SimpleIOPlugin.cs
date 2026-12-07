@@ -1,5 +1,6 @@
 ﻿using Microsoft.Win32;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -450,6 +451,102 @@ namespace overwolf.plugins.simpleio {
     }
 
     // ------------------------------------------------------------------------
+    // Creates the directory and any missing parent; an existing directory is a success.
+    public void createDirectory(string path, Action<object, object> callback) {
+      if (callback == null)
+        return;
+
+      Task.Run(() => {
+        try {
+          if (!IsFullPathAllowed(path, out string error)) {
+            callback(false, error);
+            return;
+          }
+
+          Directory.CreateDirectory(path.Replace('/', '\\'));
+          callback(true, "");
+        } catch (Exception ex) {
+          callback(false, $"createDirectory exception: {ex}");
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // Deletes the directory with everything in it; a missing directory is a success.
+    public void deleteDirectory(string path, Action<object, object> callback) {
+      if (callback == null)
+        return;
+
+      Task.Run(() => {
+        try {
+          if (!IsFullPathAllowed(path, out string error)) {
+            callback(false, error);
+            return;
+          }
+
+          path = path.Replace('/', '\\');
+          if (Directory.Exists(path)) {
+            Directory.Delete(path, true);
+          }
+          callback(true, "");
+        } catch (Exception ex) {
+          callback(false, $"deleteDirectory exception: {ex}");
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // Writes the text as UTF-8 without a BOM, replacing the file if it exists and creating missing parent
+    // directories.
+    public void writeTextFile(string path, string content, Action<object, object> callback) {
+      if (callback == null)
+        return;
+
+      Task.Run(() => {
+        try {
+          if (!IsFullPathAllowed(path, out string error)) {
+            callback(false, error);
+            return;
+          }
+
+          path = path.Replace('/', '\\');
+          Directory.CreateDirectory(Path.GetDirectoryName(path));
+          File.WriteAllText(path, content ?? "", new UTF8Encoding(false));
+          callback(true, "");
+        } catch (Exception ex) {
+          callback(false, $"writeTextFile exception: {ex}");
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // The file's version resource: its FileVersion string (e.g. "12.1.5.70783"), or the four parts of the binary
+    // version when the string is missing.
+    public void getFileVersion(string path, Action<object, object> callback) {
+      if (callback == null)
+        return;
+
+      Task.Run(() => {
+        try {
+          path = path?.Replace('/', '\\');
+          if (!File.Exists(path)) {
+            callback(false, $"File not found: {path}");
+            return;
+          }
+
+          var info = FileVersionInfo.GetVersionInfo(path);
+          var version = info.FileVersion;
+          if (string.IsNullOrWhiteSpace(version)) {
+            version = $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
+          }
+          callback(true, version.Trim());
+        } catch (Exception ex) {
+          callback(false, $"getFileVersion exception: {ex}");
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------------
     public void stopFileListen(string id) {
       FileListenerManager.stopFileListen(id);
     }
@@ -843,6 +940,34 @@ namespace overwolf.plugins.simpleio {
       }
 
       if (!Directory.Exists(folder)) {
+        return false;
+      }
+
+      return true;
+    }
+
+    // Only a full path below a drive or share root: never a relative path, which would resolve against the host's
+    // working directory, and never a root itself.
+    private static bool IsFullPathAllowed(string path, out string error) {
+      error = null;
+      if (string.IsNullOrWhiteSpace(path)) {
+        error = "empty path";
+        return false;
+      }
+
+      var normalized = path.Replace('/', '\\');
+      if (Path.IsPathRooted(normalized) &&
+          string.Equals(normalized.TrimEnd('\\'), Path.GetPathRoot(normalized).TrimEnd('\\'),
+                        StringComparison.OrdinalIgnoreCase)) {
+        error = $"refusing a root directory: {path}";
+        return false;
+      }
+
+      // "C:folder" and paths with "." or ".." segments change under GetFullPath
+      normalized = normalized.TrimEnd('\\');
+      var fullPath = Path.IsPathRooted(normalized) ? Path.GetFullPath(normalized).TrimEnd('\\') : null;
+      if (!string.Equals(fullPath, normalized, StringComparison.OrdinalIgnoreCase)) {
+        error = $"not a full path: {path}";
         return false;
       }
 
